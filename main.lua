@@ -1,78 +1,110 @@
 --[[
-    MINZ NOTE V2.0.0 (Clean & Optimized)
+    MINZ NOTE V3.0.0
     Developer: MinZ
-    Features: UI Toggle, Fix Lag, Job Manager, Notes, Timer, Teleport.
+    UI Toggle Asset: rbxassetid://84528526044551
 --]]
 
--- ==========================================
--- 1. SERVICES & CONFIGURATION
--- ==========================================
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
 local Lighting = game:GetService("Lighting")
 local TeleportService = game:GetService("TeleportService")
-local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
 local Camera = workspace.CurrentCamera
 
+-- Bảng màu hiện đại, không neon
 local THEME = {
-    Background = Color3.fromRGB(15, 13, 22),
-    Surface = Color3.fromRGB(25, 22, 35),
-    Card = Color3.fromRGB(35, 30, 48),
+    Background = Color3.fromRGB(13, 11, 20),
+    Sidebar = Color3.fromRGB(20, 17, 31),
+    Card = Color3.fromRGB(29, 24, 42),
     Primary = Color3.fromRGB(135, 85, 232),
+    Accent = Color3.fromRGB(167, 139, 250),
     Text = Color3.fromRGB(245, 243, 250),
-    SubText = Color3.fromRGB(160, 155, 175),
-    Error = Color3.fromRGB(255, 85, 85),
-    Success = Color3.fromRGB(85, 255, 120)
+    SubText = Color3.fromRGB(169, 162, 184),
+    Success = Color3.fromRGB(85, 255, 120),
+    Error = Color3.fromRGB(255, 85, 85)
 }
 
 local ASSET_ID = "rbxassetid://84528526044551"
-local IS_MOBILE = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 
 -- ==========================================
--- 2. HELPER FUNCTIONS
+-- HÀM HỖ TRỢ (UTILS)
 -- ==========================================
-local function Create(className, props, children)
+local function Create(className, properties, children)
     local inst = Instance.new(className)
-    for k, v in pairs(props or {}) do inst[k] = v end
-    for _, c in ipairs(children or {}) do c.Parent = inst end
+    for k, v in pairs(properties or {}) do inst[k] = v end
+    for _, child in ipairs(children or {}) do child.Parent = inst end
     return inst
 end
 
-local function Tween(inst, props, dur)
-    local ti = TweenInfo.new(dur or 0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-    local t = TweenService:Create(inst, ti, props)
-    t:Play()
-    return t
+local function Tween(inst, props, duration)
+    local tweenInfo = TweenInfo.new(duration or 0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    local tween = TweenService:Create(inst, tweenInfo, props)
+    tween:Play()
+    return tween
 end
 
 -- ==========================================
--- 3. LAG FIX MODULE (From BeeZ)
+-- QUẢN LÝ DỮ LIỆU (DATA MANAGER)
 -- ==========================================
-local function ExecuteFixLag()
-    -- Lighting
+local DataManager = {
+    FileName = "MinZ_Data.json",
+    Data = {
+        Notes = "Ghi chú của bạn ở đây...",
+        Settings = { UIScale = 1 }
+    }
+}
+
+local function SaveData()
+    if writefile then
+        local success, encoded = pcall(function()
+            return game:GetService("HttpService"):JSONEncode(DataManager.Data)
+        end)
+        if success then
+            pcall(function() writefile(DataManager.FileName, encoded) end)
+        end
+    end
+end
+
+local function LoadData()
+    if readfile and isfile and isfile(DataManager.FileName) then
+        local success, decoded = pcall(function()
+            return game:GetService("HttpService"):JSONDecode(readfile(DataManager.FileName))
+        end)
+        if success and type(decoded) == "table" then
+            for k, v in pairs(decoded) do
+                DataManager.Data[k] = v
+            end
+        end
+    end
+end
+LoadData()
+
+-- ==========================================
+-- TÍNH NĂNG FIX LAG (TỪ BEEZ)
+-- ==========================================
+local function ExecuteFixLag(statusLabel)
+    statusLabel.Text = "Đang dọn dẹp ánh sáng..."
+    task.wait(0.1)
+    
     Lighting.GlobalShadows = false
     Lighting.FogEnd = 100000
-    Lighting.FogStart = 100000
-    Lighting.Brightness = 2
-    Lighting.Ambient = Color3.fromRGB(178, 178, 178)
-    Lighting.OutdoorAmbient = Color3.fromRGB(178, 178, 178)
-    
+    Lighting.Brightness = 1
     for _, v in ipairs(Lighting:GetChildren()) do
         if v:IsA("PostEffect") or v:IsA("Sky") or v:IsA("Atmosphere") then
             pcall(function() v:Destroy() end)
         end
     end
 
-    -- Workspace Cleanup
-    for _, obj in ipairs(workspace:GetDescendants()) do
+    statusLabel.Text = "Đang xóa Texture & Effect..."
+    local descendants = workspace:GetDescendants()
+    for i, obj in ipairs(descendants) do
         if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") 
-        or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") then
-            pcall(function() obj:Destroy() end)
-        elseif obj:IsA("Texture") or obj:IsA("Decal") then
+        or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles") 
+        or obj:IsA("Texture") or obj:IsA("Decal") then
             pcall(function() obj:Destroy() end)
         elseif obj:IsA("BasePart") then
             pcall(function()
@@ -81,24 +113,28 @@ local function ExecuteFixLag()
                 obj.Reflectance = 0
             end)
         end
+        if i % 1000 == 0 then task.wait() end
     end
+    
+    statusLabel.Text = "✅ Đã Fix Lag Xong!"
+    statusLabel.TextColor3 = THEME.Success
 end
 
 -- ==========================================
--- 4. MAIN UI CREATION
+-- KHỞI TẠO GIAO DIỆN CHÍNH
 -- ==========================================
--- Xóa UI cũ nếu có để tránh chồng chéo
-if CoreGui:FindFirstChild("MinZNote") then CoreGui.MinZNote:Destroy() end
-if LocalPlayer.PlayerGui:FindFirstChild("MinZNote") then LocalPlayer.PlayerGui.MinZNote:Destroy() end
+-- Xóa UI cũ nếu có
+if CoreGui:FindFirstChild("MinZNoteUI") then CoreGui.MinZNoteUI:Destroy() end
+if LocalPlayer.PlayerGui:FindFirstChild("MinZNoteUI") then LocalPlayer.PlayerGui.MinZNoteUI:Destroy() end
 
 local ScreenGui = Create("ScreenGui", {
-    Name = "MinZNote",
+    Name = "MinZNoteUI",
     ResetOnSpawn = false,
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
     Parent = (pcall(function() return CoreGui:GetChildren() end)) and CoreGui or LocalPlayer.PlayerGui
 })
 
--- Main Window
+-- Khung chính
 local MainFrame = Create("Frame", {
     Parent = ScreenGui,
     Size = UDim2.new(0, 680, 0, 430),
@@ -107,34 +143,35 @@ local MainFrame = Create("Frame", {
     BackgroundColor3 = THEME.Background,
     BackgroundTransparency = 0.05,
     BorderSizePixel = 0,
-    ClipsDescendants = true
+    ClipsDescendants = true,
+    Visible = true
 })
 Create("UICorner", {CornerRadius = UDim.new(0, 12), Parent = MainFrame})
-Create("UIStroke", {Color = THEME.Primary, Thickness = 1.5, Transparency = 0.6, Parent = MainFrame})
+Create("UIStroke", {Color = THEME.Primary, Thickness = 1.5, Transparency = 0.5, Parent = MainFrame})
 
+-- Tự động Scale theo màn hình
 local UIScale = Create("UIScale", {Scale = 1, Parent = MainFrame})
-
--- Responsive Scaling
 local function UpdateScale()
     local vp = Camera.ViewportSize
-    local scale = math.min(vp.X / 1000, vp.Y / 650)
-    scale = math.clamp(scale, 0.6, 1.1)
-    UIScale.Scale = scale
+    local scale = math.min(vp.X / 1100, vp.Y / 700)
+    UIScale.Scale = math.clamp(scale, 0.55, 1.1) * DataManager.Data.Settings.UIScale
 end
 UpdateScale()
 Camera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateScale)
 
+-- ==========================================
 -- HEADER
+-- ==========================================
 local Header = Create("Frame", {
     Parent = MainFrame, Size = UDim2.new(1, 0, 0, 50),
-    BackgroundColor3 = THEME.Surface, BackgroundTransparency = 0.1, BorderSizePixel = 0
+    BackgroundColor3 = THEME.Sidebar, BackgroundTransparency = 0.1, BorderSizePixel = 0
 })
 Create("UICorner", {CornerRadius = UDim.new(0, 12), Parent = Header})
-Create("Frame", {Size = UDim2.new(1,0,0,15), Position = UDim2.new(0,0,1,-15), BackgroundColor3 = THEME.Surface, BorderSizePixel = 0, Parent = Header})
+Create("Frame", {Size = UDim2.new(1,0,0,15), Position = UDim2.new(0,0,1,-15), BackgroundColor3 = THEME.Sidebar, BorderSizePixel = 0, Parent = Header})
 
--- Logo Image
+-- Logo sử dụng Asset ID của bạn
 Create("ImageLabel", {
-    Parent = Header, Size = UDim2.new(0, 30, 0, 30), Position = UDim2.new(0, 15, 0, 10),
+    Parent = Header, Size = UDim2.new(0, 32, 0, 32), Position = UDim2.new(0, 15, 0, 9),
     BackgroundTransparency = 1, Image = ASSET_ID, ImageColor3 = THEME.Primary
 })
 Create("TextLabel", {
@@ -152,15 +189,19 @@ local MinBtn = Create("TextButton", {
     BackgroundTransparency = 1, Text = "-", TextColor3 = THEME.Text, Font = Enum.Font.GothamBold, TextSize = 20
 })
 
--- SIDEBAR
+-- ==========================================
+-- SIDEBAR (THANH ĐIỀU HƯỚNG)
+-- ==========================================
 local Sidebar = Create("Frame", {
     Parent = MainFrame, Size = UDim2.new(0, 160, 1, -50), Position = UDim2.new(0, 0, 0, 50),
-    BackgroundColor3 = THEME.Surface, BackgroundTransparency = 0.2, BorderSizePixel = 0
+    BackgroundColor3 = THEME.Sidebar, BackgroundTransparency = 0.2, BorderSizePixel = 0
 })
 Create("UIListLayout", {Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder, Parent = Sidebar})
 Create("UIPadding", {PaddingTop = UDim.new(0, 15), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = Sidebar})
 
--- CONTENT AREA
+-- ==========================================
+-- CONTENT AREA (VÙNG CHỨA NỘI DUNG)
+-- ==========================================
 local ContentArea = Create("Frame", {
     Parent = MainFrame, Size = UDim2.new(1, -160, 1, -50), Position = UDim2.new(0, 160, 0, 50),
     BackgroundColor3 = THEME.Background, BackgroundTransparency = 0.1, BorderSizePixel = 0
@@ -177,10 +218,10 @@ local function CreatePage(name)
     return p
 end
 
--- NAVIGATION LOGIC
+-- LOGIC CHUYỂN TAB
 local currentPage = "Dashboard"
 local navButtons = {}
-local pageList = {"Dashboard", "Job Manager", "Notes", "Join Job ID", "Timer", "Settings"}
+local pageList = {"Dashboard", "Notes", "Join Job ID", "Quick Tools", "Settings"}
 
 for i, pageName in ipairs(pageList) do
     local btn = Create("TextButton", {
@@ -194,14 +235,17 @@ for i, pageName in ipairs(pageList) do
     
     btn.MouseButton1Click:Connect(function()
         if currentPage == pageName then return end
+        -- Reset nút cũ
         navButtons[currentPage].BackgroundTransparency = 1
         navButtons[currentPage].TextColor3 = THEME.SubText
         
+        -- Kích hoạt nút mới
         currentPage = pageName
         btn.BackgroundTransparency = 0
         btn.BackgroundColor3 = THEME.Primary
         btn.TextColor3 = THEME.Text
         
+        -- Đổi trang
         for pName, pFrame in pairs(Pages) do
             pFrame.Visible = (pName == pageName)
         end
@@ -212,87 +256,103 @@ navButtons["Dashboard"].BackgroundColor3 = THEME.Primary
 navButtons["Dashboard"].TextColor3 = THEME.Text
 
 -- ==========================================
--- 5. PAGE CONTENT IMPLEMENTATIONS
+-- NỘI DUNG CÁC TRANG (PAGE IMPLEMENTATIONS)
 -- ==========================================
 
--- PAGE 1: DASHBOARD
+-- 1. DASHBOARD
 local DashboardPage = CreatePage("Dashboard")
-local FixLagBtn = Create("TextButton", {
-    Parent = DashboardPage, Size = UDim2.new(1, 0, 0, 50), BackgroundColor3 = THEME.Primary,
-    Text = "🚀 FIX LAG NGAY (Dọn dẹp Texture & Effect)", TextColor3 = THEME.Text,
-    Font = Enum.Font.GothamBold, TextSize = 16
-})
-Create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = FixLagBtn})
-FixLagBtn.MouseButton1Click:Connect(function()
-    FixLagBtn.Text = "⏳ Đang dọn dẹp..."
-    FixLagBtn.BackgroundColor3 = THEME.Surface
-    task.wait(0.1)
-    ExecuteFixLag()
-    FixLagBtn.Text = "✅ Đã Fix Lag Xong!"
-    FixLagBtn.BackgroundColor3 = THEME.Success
-    task.wait(2)
-    FixLagBtn.Text = "🚀 FIX LAG NGAY (Dọn dẹp Texture & Effect)"
-    FixLagBtn.BackgroundColor3 = THEME.Primary
-end)
+Create("TextLabel", {Parent = DashboardPage, Size = UDim2.new(1,0,0,40), BackgroundTransparency = 1, Text = "Chào mừng đến với MinZ Note!", TextColor3 = THEME.Text, Font = Enum.Font.GothamBold, TextSize = 20, TextXAlignment = Enum.TextXAlignment.Left})
 
--- Quick Note Widget
-local QuickNoteBox = Create("TextBox", {
-    Parent = DashboardPage, Size = UDim2.new(1, 0, 0, 120), Position = UDim2.new(0, 0, 0, 65),
-    BackgroundColor3 = THEME.Card, BackgroundTransparency = 0.2, TextColor3 = THEME.Text,
-    PlaceholderText = "Ghi chú nhanh tại đây...", Font = Enum.Font.Gotham, TextSize = 14,
-    TextWrapped = true, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top
-})
-Create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = QuickNoteBox})
-Create("UIPadding", {PaddingAll = UDim.new(0, 10), Parent = QuickNoteBox})
-
--- PAGE 2: JOB MANAGER (Placeholder)
-local JobPage = CreatePage("Job Manager")
-Create("TextLabel", {Parent = JobPage, Size = UDim2.new(1,0,0,50), BackgroundTransparency = 1, Text = "Quản lý đơn hàng (Đang phát triển)", TextColor3 = THEME.SubText, Font = Enum.Font.Gotham, TextSize = 14})
-
--- PAGE 3: NOTES
+-- 2. NOTES
 local NotesPage = CreatePage("Notes")
 local NoteEditor = Create("TextBox", {
     Parent = NotesPage, Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = THEME.Card,
     BackgroundTransparency = 0.2, TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 14,
     TextWrapped = true, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
-    Text = "Viết note của bạn ở đây, dữ liệu sẽ tự động lưu..."
+    Text = DataManager.Data.Notes or ""
 })
 Create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = NoteEditor})
 Create("UIPadding", {PaddingAll = UDim.new(0, 15), Parent = NoteEditor})
 
--- PAGE 4: JOIN JOB ID
+-- Auto save Notes
+NoteEditor:GetPropertyChangedSignal("Text"):Connect(function()
+    DataManager.Data.Notes = NoteEditor.Text
+    SaveData()
+end)
+
+-- 3. JOIN JOB ID
 local JoinPage = CreatePage("Join Job ID")
 local PlaceBox = Create("TextBox", {Parent = JoinPage, Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = THEME.Card, PlaceholderText = "Nhập Place ID...", TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 14})
 Create("UICorner", {CornerRadius = UDim.new(0, 6), Parent = PlaceBox})
 Create("UIPadding", {PaddingLeft = UDim.new(0, 10), Parent = PlaceBox})
+
 local JobIdBox = Create("TextBox", {Parent = JoinPage, Size = UDim2.new(1, 0, 0, 40), Position = UDim2.new(0, 0, 0, 50), BackgroundColor3 = THEME.Card, PlaceholderText = "Nhập Job ID...", TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 14})
 Create("UICorner", {CornerRadius = UDim.new(0, 6), Parent = JobIdBox})
 Create("UIPadding", {PaddingLeft = UDim.new(0, 10), Parent = JobIdBox})
+
 local JoinBtn = Create("TextButton", {Parent = JoinPage, Size = UDim2.new(1, 0, 0, 40), Position = UDim2.new(0, 0, 0, 100), BackgroundColor3 = THEME.Primary, Text = "Teleport", TextColor3 = THEME.Text, Font = Enum.Font.GothamBold, TextSize = 14})
 Create("UICorner", {CornerRadius = UDim.new(0, 6), Parent = JoinBtn})
 JoinBtn.MouseButton1Click:Connect(function()
     local pid = tonumber(PlaceBox.Text)
     local jid = JobIdBox.Text
     if pid and jid ~= "" then
+        JoinBtn.Text = "Đang kết nối..."
         pcall(function() TeleportService:TeleportToPlaceInstance(pid, jid, LocalPlayer) end)
+        task.wait(2)
+        JoinBtn.Text = "Teleport"
     end
 end)
 
--- PAGE 5: TIMER
-local TimerPage = CreatePage("Timer")
-local TimerDisplay = Create("TextLabel", {Parent = TimerPage, Size = UDim2.new(1,0,0,80), BackgroundTransparency = 1, Text = "00:00:00", TextColor3 = THEME.Text, Font = Enum.Font.GothamBold, TextSize = 40})
-local StartBtn = Create("TextButton", {Parent = TimerPage, Size = UDim2.new(0, 100, 0, 40), Position = UDim2.new(0,0,0,90), BackgroundColor3 = THEME.Primary, Text = "Start", TextColor3 = THEME.Text, Font = Enum.Font.GothamBold})
-Create("UICorner", {CornerRadius = UDim.new(0,6), Parent = StartBtn})
+-- 4. QUICK TOOLS (BAO GỒM FIX LAG)
+local ToolsPage = CreatePage("Quick Tools")
+Create("TextLabel", {Parent = ToolsPage, Size = UDim2.new(1,0,0,30), BackgroundTransparency = 1, Text = "Công cụ tối ưu & Tiện ích", TextColor3 = THEME.Text, Font = Enum.Font.GothamBold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left})
 
--- PAGE 6: SETTINGS
+local FixLagBtn = Create("TextButton", {
+    Parent = ToolsPage, Size = UDim2.new(1, 0, 0, 50), Position = UDim2.new(0, 0, 0, 40),
+    BackgroundColor3 = THEME.Card, Text = "🚀 Xóa Texture & Fix Lag Game", 
+    TextColor3 = THEME.Text, Font = Enum.Font.GothamBold, TextSize = 15
+})
+Create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = FixLagBtn})
+Create("UIStroke", {Color = THEME.Primary, Thickness = 1, Transparency = 0.5, Parent = FixLagBtn})
+
+local LagStatus = Create("TextLabel", {
+    Parent = ToolsPage, Size = UDim2.new(1, 0, 0, 30), Position = UDim2.new(0, 0, 0, 100),
+    BackgroundTransparency = 1, Text = "Trạng thái: Chưa chạy", TextColor3 = THEME.SubText, Font = Enum.Font.Gotham, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left
+})
+
+FixLagBtn.MouseButton1Click:Connect(function()
+    FixLagBtn.Text = "⏳ Đang xử lý, vui lòng đợi..."
+    FixLagBtn.BackgroundColor3 = THEME.Sidebar
+    LagStatus.TextColor3 = THEME.Text
+    ExecuteFixLag(LagStatus)
+    task.wait(2)
+    FixLagBtn.Text = "🚀 Xóa Texture & Fix Lag Game"
+    FixLagBtn.BackgroundColor3 = THEME.Card
+end)
+
+-- 5. SETTINGS
 local SettingsPage = CreatePage("Settings")
-Create("TextLabel", {Parent = SettingsPage, Size = UDim2.new(1,0,0,30), BackgroundTransparency = 1, Text = "Giao diện & Cài đặt", TextColor3 = THEME.Text, Font = Enum.Font.GothamBold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left})
+Create("TextLabel", {Parent = SettingsPage, Size = UDim2.new(1,0,0,30), BackgroundTransparency = 1, Text = "Cài đặt hệ thống", TextColor3 = THEME.Text, Font = Enum.Font.GothamBold, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Left})
+
+local ResetDataBtn = Create("TextButton", {
+    Parent = SettingsPage, Size = UDim2.new(1, 0, 0, 40), Position = UDim2.new(0, 0, 0, 40),
+    BackgroundColor3 = THEME.Card, Text = "Xóa toàn bộ dữ liệu (Note)", 
+    TextColor3 = THEME.Error, Font = Enum.Font.GothamBold, TextSize = 14
+})
+Create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = ResetDataBtn})
+ResetDataBtn.MouseButton1Click:Connect(function()
+    DataManager.Data.Notes = ""
+    NoteEditor.Text = ""
+    SaveData()
+    ResetDataBtn.Text = "✅ Đã xóa!"
+    task.wait(1.5)
+    ResetDataBtn.Text = "Xóa toàn bộ dữ liệu (Note)"
+end)
+
 
 -- ==========================================
--- 6. INTERACTIVITY & TOGGLE SYSTEM
+-- INTERACTIVITY (KÉO THẢ, THU NHỎ, ĐÓNG)
 -- ==========================================
-
--- Drag Main Window
 local dragging, dragInput, dragStart, startPos
 Header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -314,7 +374,8 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 
--- Minimize & Close
+-- Nút Đóng & Thu nhỏ
+CloseBtn.MouseButton1Click:Connect(function() MainFrame.Visible = false end)
 local minimized = false
 MinBtn.MouseButton1Click:Connect(function()
     minimized = not minimized
@@ -330,50 +391,73 @@ MinBtn.MouseButton1Click:Connect(function()
         MinBtn.Text = "-"
     end
 end)
-CloseBtn.MouseButton1Click:Connect(function() MainFrame.Visible = false end)
 
--- FLOATING TOGGLE (Draggable)
-local FloatingToggle = Create("ImageButton", {
-    Parent = ScreenGui, Size = UDim2.new(0, 55, 0, 55), Position = UDim2.new(0, 20, 0, 100),
-    BackgroundColor3 = THEME.Primary, BackgroundTransparency = 0.2,
-    Image = ASSET_ID, ImageColor3 = THEME.Text, ZIndex = 100
+-- ==========================================
+-- TOGGLE UI (NÚT NỔI - SỬ DỤNG ASSET ID CỦA BẠN)
+-- ==========================================
+local ToggleBtn = Create("ImageButton", {
+    Parent = ScreenGui, 
+    Size = UDim2.new(0, 50, 0, 50), 
+    Position = UDim2.new(0, 20, 0.5, -25), -- Nằm bên trái màn hình
+    BackgroundColor3 = THEME.Primary, 
+    BackgroundTransparency = 0.1,
+    Image = ASSET_ID, 
+    ImageColor3 = THEME.Text, 
+    ZIndex = 999
 })
-Create("UICorner", {CornerRadius = UDim.new(1, 0), Parent = FloatingToggle})
-Create("UIStroke", {Color = THEME.Text, Thickness = 1, Transparency = 0.5, Parent = FloatingToggle})
+Create("UICorner", {CornerRadius = UDim.new(1, 0), Parent = ToggleBtn})
+Create("UIStroke", {Color = THEME.Text, Thickness = 1, Transparency = 0.5, Parent = ToggleBtn})
 
-local fDragging, fDragInput, fDragStart, fStartPos
-FloatingToggle.InputBegan:Connect(function(input)
+-- Logic kéo thả thông minh cho Toggle
+local tDragging = false
+local tDragStart = nil
+local tStartPos = nil
+local hasMoved = false
+
+ToggleBtn.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        fDragging = true
-        fDragStart = input.Position
-        fStartPos = FloatingToggle.Position
+        tDragging = true
+        hasMoved = false
+        tDragStart = input.Position
+        tStartPos = ToggleBtn.Position
+        
         input.Changed:Connect(function()
             if input.UserInputState == Enum.UserInputState.End then
-                fDragging = false
-                -- Nếu kéo chuột quá 5 pixel thì không tính là click
-                if (input.Position - fDragStart).Magnitude < 5 then
+                tDragging = false
+                -- Nếu kéo < 5 pixel thì tính là Click (Bật/tắt UI)
+                if not hasMoved then
                     MainFrame.Visible = not MainFrame.Visible
+                    if MainFrame.Visible and DataManager.Data.Settings then
+                        -- Hiệu ứng hiện ra
+                        MainFrame.Size = UDim2.new(0, 680, 0, 0)
+                        Tween(MainFrame, {Size = UDim2.new(0, 680, 0, 430)}, 0.2)
+                    end
                 end
             end
         end)
     end
 end)
-FloatingToggle.InputChanged:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then fDragInput = input end
-end)
+
 UserInputService.InputChanged:Connect(function(input)
-    if input == fDragInput and fDragging then
-        local delta = input.Position - fDragStart
-        FloatingToggle.Position = UDim2.new(fStartPos.X.Scale, fStartPos.X.Offset + delta.X, fStartPos.Y.Scale, fStartPos.Y.Offset + delta.Y)
+    if tDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - tDragStart
+        if delta.Magnitude > 5 then hasMoved = true end
+        
+        if hasMoved then
+            local vp = Camera.ViewportSize
+            local newX = math.clamp(tStartPos.X.Offset + delta.X, 0, vp.X - 50)
+            local newY = math.clamp(tStartPos.Y.Offset + delta.Y, 0, vp.Y - 50)
+            ToggleBtn.Position = UDim2.new(0, newX, 0, newY)
+        end
     end
 end)
 
--- Bind RightControl
+-- Hỗ trợ phím tắt RightControl
 UserInputService.InputBegan:Connect(function(input, gp)
     if not gp and input.KeyCode == Enum.KeyCode.RightControl then
         MainFrame.Visible = not MainFrame.Visible
     end
 end)
 
--- Khởi tạo trang mặc định
+-- Khởi tạo trạng thái ban đầu
 Pages["Dashboard"].Visible = true
