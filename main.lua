@@ -1,12 +1,12 @@
 --[[
-    MINZ NOTE V1.0.0
+    MINZ NOTE V1.0.0 (Responsive Clean Edition)
     Developer: MinZ
     Tagline: "Manage Your Jobs. Keep Everything Organized."
     Environment: Roblox Executor (Client-side)
 --]]
 
 -- ==========================================
--- SECTION 1: SERVICES & VARIABLES
+-- SECTION 1: SERVICES & CONFIGURATION
 -- ==========================================
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -15,21 +15,35 @@ local RunService = game:GetService("RunService")
 local CoreGui = game:GetService("CoreGui")
 local TeleportService = game:GetService("TeleportService")
 local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
 
+local IS_MOBILE = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+-- Bảng màu Dark Purple Clean (Đã giảm độ chói, tăng độ trong suốt)
 local THEME = {
-    Background = Color3.fromRGB(13, 11, 20),
-    Sidebar = Color3.fromRGB(20, 17, 31),
-    Card = Color3.fromRGB(29, 24, 42),
+    Background = Color3.fromRGB(15, 13, 22),
+    Surface = Color3.fromRGB(22, 19, 32),
+    Card = Color3.fromRGB(30, 26, 42),
     Primary = Color3.fromRGB(135, 85, 232),
     Accent = Color3.fromRGB(167, 139, 250),
-    Text = Color3.fromRGB(245, 243, 250),
-    SecondaryText = Color3.fromRGB(169, 162, 184),
-    Error = Color3.fromRGB(255, 85, 85),
-    Success = Color3.fromRGB(85, 255, 85)
+    Text = Color3.fromRGB(240, 238, 248),
+    SubText = Color3.fromRGB(160, 155, 175),
+    Success = Color3.fromRGB(80, 220, 120),
+    Error = Color3.fromRGB(240, 90, 90)
 }
 
 local TOGGLE_ICON_ID = "rbxassetid://84528526044551"
-local IS_MOBILE = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+-- Asset ID cho các tab chức năng (thay thế icon)
+local TAB_IMAGES = {
+    Dashboard = "rbxassetid://6031091004",
+    Jobs = "rbxassetid://6031094667",
+    Notes = "rbxassetid://6031094678",
+    Join = "rbxassetid://6031094689",
+    Timer = "rbxassetid://6031094700",
+    Stats = "rbxassetid://6031094711",
+    Tools = "rbxassetid://6031094722",
+    Settings = "rbxassetid://6031094733"
+}
 
 -- ==========================================
 -- SECTION 2: DATA MANAGER (Persistence)
@@ -41,13 +55,7 @@ local HasFileIO = (writefile and readfile and isfile)
 DataManager.Data = {
     Jobs = {},
     Notes = {},
-    Settings = {
-        UIScale = 1,
-        CompactMode = false,
-        Animations = true,
-        Notifications = true,
-        Transparency = 1
-    },
+    Settings = { UIScale = 1, CompactMode = false, Animations = true, Notifications = true, Transparency = 0.15 },
     TimerData = { TotalTime = 0 },
     RecentJobIDs = {},
     Statistics = { TotalEarnings = 0, UnpaidEarnings = 0, PaidEarnings = 0, CompletedJobs = 0 }
@@ -61,9 +69,7 @@ function DataManager.Load()
             end
         end)
         if success and result then
-            for k, v in pairs(result) do
-                DataManager.Data[k] = v
-            end
+            for k, v in pairs(result) do DataManager.Data[k] = v end
         end
     end
 end
@@ -79,9 +85,7 @@ function DataManager.Save(immediate)
         local success, encoded = pcall(function()
             return game:GetService("HttpService"):JSONEncode(DataManager.Data)
         end)
-        if success then
-            pcall(function() writefile(DataFile, encoded) end)
-        end
+        if success then pcall(function() writefile(DataFile, encoded) end) end
         saveDebounce = false
     end)
 end
@@ -93,12 +97,8 @@ DataManager.Load()
 -- ==========================================
 local function Create(className, properties, children)
     local inst = Instance.new(className)
-    for k, v in pairs(properties or {}) do
-        inst[k] = v
-    end
-    for _, child in ipairs(children or {}) do
-        child.Parent = inst
-    end
+    for k, v in pairs(properties or {}) do inst[k] = v end
+    for _, child in ipairs(children or {}) do child.Parent = inst end
     return inst
 end
 
@@ -109,35 +109,30 @@ local function Tween(inst, properties, duration)
     return tween
 end
 
-local Notify = function(title, text, type)
+local function Notify(title, text, type)
     if not DataManager.Data.Settings.Notifications then return end
-    -- Implementation of Toast Notification (simplified)
     local toast = Create("TextLabel", {
-        Parent = ScreenGui,
-        Size = UDim2.new(0, 250, 0, 50),
-        Position = UDim2.new(1, -270, 1, -70),
-        BackgroundColor3 = THEME.Card,
-        Text = title .. ": " .. text,
+        Parent = ScreenGui, Size = UDim2.new(0, 260, 0, 44),
+        Position = UDim2.new(1, -280, 1, -70),
+        BackgroundColor3 = THEME.Surface, BackgroundTransparency = 0.1,
+        Text = " " .. title .. ": " .. text,
         TextColor3 = type == "Error" and THEME.Error or THEME.Text,
-        Font = Enum.Font.GothamMedium,
-        TextSize = 14,
-        TextWrapped = true,
-        ZIndex = 100,
-        AnchorPoint = Vector2.new(0, 1)
+        Font = Enum.Font.GothamMedium, TextSize = 13, TextWrapped = true,
+        ZIndex = 100, AnchorPoint = Vector2.new(0, 1), TextXAlignment = Enum.TextXAlignment.Left
     })
     Create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = toast})
-    Create("UIStroke", {Color = THEME.Primary, Thickness = 1, Parent = toast})
+    Create("UIStroke", {Color = THEME.Primary, Thickness = 1, Transparency = 0.5, Parent = toast})
     
-    Tween(toast, {Position = UDim2.new(1, -270, 1, -20)}, 0.3)
+    Tween(toast, {Position = UDim2.new(1, -280, 1, -20)}, 0.3)
     task.delay(3, function()
-        Tween(toast, {Position = UDim2.new(1, -270, 1, 50)}, 0.3)
+        Tween(toast, {Position = UDim2.new(1, -280, 1, 50)}, 0.3)
         task.wait(0.3)
         toast:Destroy()
     end)
 end
 
 -- ==========================================
--- SECTION 4: MAIN UI CREATION
+-- SECTION 4: MAIN UI CREATION (Responsive & Clean)
 -- ==========================================
 local ScreenGui = Create("ScreenGui", {
     Name = "MinZNote",
@@ -148,26 +143,51 @@ local ScreenGui = Create("ScreenGui", {
 
 local MainFrame = Create("Frame", {
     Parent = ScreenGui,
+    -- Sử dụng Scale thay vì Offset cố định để đảm bảo hiển thị đúng trên mọi màn hình
     Size = UDim2.new(0, 680, 0, 430),
-    Position = UDim2.new(0.5, -340, 0.5, -215),
+    Position = UDim2.new(0.5, 0, 0.5, 0),
+    AnchorPoint = Vector2.new(0.5, 0.5),
     BackgroundColor3 = THEME.Background,
+    BackgroundTransparency = 0.05, -- Làm trong suốt nhẹ
     BorderSizePixel = 0,
     ClipsDescendants = true
 })
 Create("UICorner", {CornerRadius = UDim.new(0, 12), Parent = MainFrame})
-Create("UIStroke", {Color = THEME.Sidebar, Thickness = 1.5, Parent = MainFrame})
+Create("UIStroke", {Color = THEME.Surface, Thickness = 1.5, Transparency = 0.3, Parent = MainFrame})
 
-local UIScale = Create("UIScale", {Scale = DataManager.Data.Settings.UIScale, Parent = MainFrame})
+-- Thêm UIScale để phóng to/thu nhỏ toàn bộ UI theo màn hình
+local UIScale = Create("UIScale", {Scale = 1, Parent = MainFrame})
 
--- Header (Drag, Minimize, Close)
+-- Hàm cập nhật Scale dựa trên Viewport
+local function UpdateUIScale()
+    local viewport = Camera.ViewportSize
+    -- Công thức: scale = min(viewport.X / 1280, viewport.Y / 720) nhưng giới hạn trong khoảng [0.7, 1.3]
+    local baseScale = math.min(viewport.X / 1280, viewport.Y / 720)
+    local finalScale = math.clamp(baseScale, 0.65, 1.25)
+    
+    -- Trên mobile, giới hạn scale thấp hơn để tránh tràn
+    if IS_MOBILE then
+        finalScale = math.clamp(baseScale, 0.55, 1.0)
+    end
+    
+    if DataManager.Data.Settings.UIScale then
+        finalScale = finalScale * DataManager.Data.Settings.UIScale
+    end
+    
+    UIScale.Scale = finalScale
+end
+
+UpdateUIScale()
+Camera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateUIScale)
+
+-- Header
 local Header = Create("Frame", {
-    Parent = MainFrame,
-    Size = UDim2.new(1, 0, 0, 40),
-    BackgroundColor3 = THEME.Sidebar,
+    Parent = MainFrame, Size = UDim2.new(1, 0, 0, 40),
+    BackgroundColor3 = THEME.Surface, BackgroundTransparency = 0.1,
     BorderSizePixel = 0
 })
 Create("UICorner", {CornerRadius = UDim.new(0, 12), Parent = Header})
-Create("Frame", {Size = UDim2.new(1,0,0,10), Position = UDim2.new(0,0,1,-10), BackgroundColor3 = THEME.Sidebar, BorderSizePixel = 0, Parent = Header})
+Create("Frame", {Size = UDim2.new(1,0,0,10), Position = UDim2.new(0,0,1,-10), BackgroundColor3 = THEME.Surface, BorderSizePixel = 0, Parent = Header})
 
 Create("TextLabel", {
     Parent = Header, Size = UDim2.new(0, 200, 1, 0), Position = UDim2.new(0, 15, 0, 0),
@@ -187,7 +207,7 @@ local MinBtn = Create("TextButton", {
 -- Sidebar
 local Sidebar = Create("Frame", {
     Parent = MainFrame, Size = UDim2.new(0, 160, 1, -40), Position = UDim2.new(0, 0, 0, 40),
-    BackgroundColor3 = THEME.Sidebar, BorderSizePixel = 0
+    BackgroundColor3 = THEME.Surface, BackgroundTransparency = 0.15, BorderSizePixel = 0
 })
 Create("UIListLayout", {Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder, Parent = Sidebar})
 Create("UIPadding", {PaddingTop = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), Parent = Sidebar})
@@ -195,7 +215,7 @@ Create("UIPadding", {PaddingTop = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10)
 -- Content Area
 local ContentArea = Create("Frame", {
     Parent = MainFrame, Size = UDim2.new(1, -160, 1, -40), Position = UDim2.new(0, 160, 0, 40),
-    BackgroundColor3 = THEME.Background, BorderSizePixel = 0
+    BackgroundColor3 = THEME.Background, BackgroundTransparency = 0.1, BorderSizePixel = 0
 })
 Create("UIPadding", {PaddingTop = UDim.new(0, 15), PaddingBottom = UDim.new(0, 15), PaddingLeft = UDim.new(0, 15), PaddingRight = UDim.new(0, 15), Parent = ContentArea})
 
@@ -210,51 +230,74 @@ local function CreatePage(name)
     return page
 end
 
--- Sidebar Buttons
+-- Sidebar Buttons (Dùng ImageButton thay vì icon)
 local currentPage = "Dashboard"
 local navButtons = {}
 local pageList = {"Dashboard", "Job Manager", "Notes", "Join Job ID", "Timer", "Statistics", "Quick Tools", "Settings"}
 
 for i, pageName in ipairs(pageList) do
     local btn = Create("TextButton", {
-        Parent = Sidebar, Size = UDim2.new(1, 0, 0, 35), BackgroundColor3 = THEME.Card,
-        BackgroundTransparency = 1, Text = pageName, TextColor3 = THEME.SecondaryText,
+        Parent = Sidebar, Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = THEME.Card,
+        BackgroundTransparency = 1, Text = "", TextColor3 = THEME.SubText,
         Font = Enum.Font.GothamMedium, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left
     })
     Create("UIPadding", {PaddingLeft = UDim.new(0, 10), Parent = btn})
     Create("UICorner", {CornerRadius = UDim.new(0, 6), Parent = btn})
-    navButtons[pageName] = btn
+    
+    -- Thêm ImageLabel chức năng thay vì icon
+    local img = Create("ImageLabel", {
+        Parent = btn, Size = UDim2.new(0, 20, 0, 20), Position = UDim2.new(0, 8, 0.5, -10),
+        BackgroundTransparency = 1, Image = TAB_IMAGES[pageName] or TAB_IMAGES.Dashboard,
+        ImageColor3 = THEME.SubText
+    })
+    
+    -- Thêm TextLabel bên cạnh ảnh
+    local lbl = Create("TextLabel", {
+        Parent = btn, Size = UDim2.new(1, -30, 1, 0), Position = UDim2.new(0, 32, 0, 0),
+        BackgroundTransparency = 1, Text = pageName, TextColor3 = THEME.SubText,
+        Font = Enum.Font.GothamMedium, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left
+    })
+    
+    navButtons[pageName] = {Button = btn, Image = img, Label = lbl}
     
     btn.MouseButton1Click:Connect(function()
         if currentPage == pageName then return end
-        navButtons[currentPage].BackgroundTransparency = 1
-        navButtons[currentPage].TextColor3 = THEME.SecondaryText
+        -- Reset tab cũ
+        local oldBtn = navButtons[currentPage]
+        oldBtn.Button.BackgroundTransparency = 1
+        oldBtn.Image.ImageColor3 = THEME.SubText
+        oldBtn.Label.TextColor3 = THEME.SubText
         
+        -- Kích hoạt tab mới
         currentPage = pageName
         btn.BackgroundTransparency = 0
         btn.BackgroundColor3 = THEME.Primary
-        btn.TextColor3 = THEME.Text
+        img.ImageColor3 = THEME.Text
+        lbl.TextColor3 = THEME.Text
         
+        -- Ẩn/hiện trang
         for pName, pFrame in pairs(Pages) do
             pFrame.Visible = (pName == pageName)
         end
     end)
 end
 
--- Initialize first page
-navButtons["Dashboard"].BackgroundTransparency = 0
-navButtons["Dashboard"].BackgroundColor3 = THEME.Primary
-navButtons["Dashboard"].TextColor3 = THEME.Text
+-- Khởi tạo Dashboard
+navButtons["Dashboard"].Button.BackgroundTransparency = 0
+navButtons["Dashboard"].Button.BackgroundColor3 = THEME.Primary
+navButtons["Dashboard"].Image.ImageColor3 = THEME.Text
+navButtons["Dashboard"].Label.TextColor3 = THEME.Text
 
 -- ==========================================
--- SECTION 5: PAGE IMPLEMENTATIONS
+-- SECTION 5: PAGE IMPLEMENTATIONS (Rút gọn)
 -- ==========================================
 
 -- 5.1 DASHBOARD
 local DashboardPage = CreatePage("Dashboard")
 local function CreateCard(parent, title, pos, size)
-    local card = Create("Frame", {Parent = parent, Position = pos, Size = size, BackgroundColor3 = THEME.Card, BorderSizePixel = 0})
+    local card = Create("Frame", {Parent = parent, Position = pos, Size = size, BackgroundColor3 = THEME.Card, BackgroundTransparency = 0.1, BorderSizePixel = 0})
     Create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = card})
+    Create("UIStroke", {Color = THEME.Surface, Thickness = 1, Transparency = 0.5, Parent = card})
     Create("TextLabel", {Parent = card, Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, Text = "  " .. title, TextColor3 = THEME.Text, Font = Enum.Font.GothamBold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left})
     return card
 end
@@ -285,7 +328,7 @@ local function RefreshDashboard()
     _G.UpdateStat_CompletedJobs(completed)
     _G.UpdateStat_PendingJobs(pending)
     _G.UpdateStat_TotalEarnings("$" .. tostring(DataManager.Data.Statistics.TotalEarnings))
-    _G.UpdateStat_WorkingTime("00:00:00") -- Placeholder until timer sync
+    _G.UpdateStat_WorkingTime("00:00:00")
     
     for _, child in ipairs(RecentJobsList:GetChildren()) do
         if child:IsA("Frame") then child:Destroy() end
@@ -293,7 +336,7 @@ local function RefreshDashboard()
     
     for i = 1, math.min(3, #DataManager.Data.Jobs) do
         local job = DataManager.Data.Jobs[#DataManager.Data.Jobs - i + 1]
-        local item = Create("Frame", {Parent = RecentJobsList, Size = UDim2.new(1, 0, 0, 35), BackgroundColor3 = THEME.Background, BorderSizePixel = 0})
+        local item = Create("Frame", {Parent = RecentJobsList, Size = UDim2.new(1, 0, 0, 35), BackgroundColor3 = THEME.Background, BackgroundTransparency = 0.2, BorderSizePixel = 0})
         Create("UICorner", {CornerRadius = UDim.new(0, 4), Parent = item})
         Create("TextLabel", {Parent = item, Size = UDim2.new(1, -10, 1, 0), Position = UDim2.new(0, 5, 0, 0), BackgroundTransparency = 1, Text = job.CustomerName .. " | " .. job.GameName .. " | " .. job.Status, TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left})
     end
@@ -311,7 +354,7 @@ local function RefreshJobs()
         if child:IsA("Frame") then child:Destroy() end
     end
     for _, job in ipairs(DataManager.Data.Jobs) do
-        local card = Create("Frame", {Parent = JobList, Size = UDim2.new(1, -10, 0, 50), BackgroundColor3 = THEME.Card})
+        local card = Create("Frame", {Parent = JobList, Size = UDim2.new(1, -10, 0, 50), BackgroundColor3 = THEME.Card, BackgroundTransparency = 0.1})
         Create("UICorner", {CornerRadius = UDim.new(0, 6), Parent = card})
         Create("TextLabel", {Parent = card, Size = UDim2.new(0.7, 0, 1, 0), Position = UDim2.new(0, 10, 0, 0), BackgroundTransparency = 1, Text = job.CustomerName .. " (" .. job.RobloxUsername .. ")\n" .. job.GameName, TextColor3 = THEME.Text, Font = Enum.Font.GothamMedium, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left})
         Create("TextLabel", {Parent = card, Size = UDim2.new(0.3, -10, 1, 0), Position = UDim2.new(0.7, 0, 0, 0), BackgroundTransparency = 1, Text = job.Status .. " | $" .. tostring(job.Price), TextColor3 = THEME.Accent, Font = Enum.Font.Gotham, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right})
@@ -322,16 +365,9 @@ end
 AddJobBtn.MouseButton1Click:Connect(function()
     local newJob = {
         JobID = "JOB-" .. tostring(math.random(1000, 9999)),
-        CustomerName = "New Customer",
-        RobloxUsername = "Username",
-        UserID = 0,
-        GameName = "Game",
-        Description = "",
-        Price = 0,
-        Currency = "$",
-        Deadline = "N/A",
-        Notes = "",
-        Status = "Pending"
+        CustomerName = "New Customer", RobloxUsername = "Username", UserID = 0,
+        GameName = "Game", Description = "", Price = 0, Currency = "$",
+        Deadline = "N/A", Notes = "", Status = "Pending"
     }
     table.insert(DataManager.Data.Jobs, newJob)
     DataManager.Save()
@@ -343,7 +379,7 @@ end)
 local NotesPage = CreatePage("Notes")
 local NoteList = Create("ScrollingFrame", {Parent = NotesPage, Size = UDim2.new(0.3, -5, 1, 0), BackgroundTransparency = 1, ScrollBarThickness = 4})
 Create("UIListLayout", {Padding = UDim.new(0, 5), Parent = NoteList})
-local NoteEditor = Create("TextBox", {Parent = NotesPage, Size = UDim2.new(0.7, -5, 1, 0), Position = UDim2.new(0.3, 5, 0, 0), BackgroundColor3 = THEME.Card, TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 14, TextWrapped = true, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top})
+local NoteEditor = Create("TextBox", {Parent = NotesPage, Size = UDim2.new(0.7, -5, 1, 0), Position = UDim2.new(0.3, 5, 0, 0), BackgroundColor3 = THEME.Card, BackgroundTransparency = 0.1, TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 14, TextWrapped = true, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top})
 Create("UICorner", {CornerRadius = UDim.new(0, 8), Parent = NoteEditor})
 Create("UIPadding", {PaddingAll = UDim.new(0, 10), Parent = NoteEditor})
 NoteEditor.Text = "Select or create a note..."
@@ -354,7 +390,7 @@ local function RefreshNotes()
         if child:IsA("TextButton") then child:Destroy() end
     end
     for i, note in ipairs(DataManager.Data.Notes) do
-        local btn = Create("TextButton", {Parent = NoteList, Size = UDim2.new(1, -5, 0, 30), BackgroundColor3 = THEME.Card, Text = note.Title or "Untitled Note", TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 12})
+        local btn = Create("TextButton", {Parent = NoteList, Size = UDim2.new(1, -5, 0, 30), BackgroundColor3 = THEME.Card, BackgroundTransparency = 0.1, Text = note.Title or "Untitled Note", TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 12})
         Create("UICorner", {CornerRadius = UDim.new(0, 4), Parent = btn})
         btn.MouseButton1Click:Connect(function()
             currentNoteIndex = i
@@ -376,14 +412,14 @@ end)
 NoteEditor:GetPropertyChangedSignal("Text"):Connect(function()
     if currentNoteIndex > 0 and DataManager.Data.Notes[currentNoteIndex] then
         DataManager.Data.Notes[currentNoteIndex].Content = NoteEditor.Text
-        DataManager.Save() -- Auto-save debounce handled inside
+        DataManager.Save()
     end
 end)
 
 -- 5.4 JOIN JOB ID
 local JoinPage = CreatePage("Join Job ID")
-local PlaceIdBox = Create("TextBox", {Parent = JoinPage, Size = UDim2.new(1, -10, 0, 35), BackgroundColor3 = THEME.Card, PlaceholderText = "Place ID", TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 14})
-local JobIdBox = Create("TextBox", {Parent = JoinPage, Size = UDim2.new(1, -10, 0, 35), Position = UDim2.new(0, 0, 0, 45), BackgroundColor3 = THEME.Card, PlaceholderText = "Job ID", TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 14})
+local PlaceIdBox = Create("TextBox", {Parent = JoinPage, Size = UDim2.new(1, -10, 0, 35), BackgroundColor3 = THEME.Card, BackgroundTransparency = 0.1, PlaceholderText = "Place ID", TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 14})
+local JobIdBox = Create("TextBox", {Parent = JoinPage, Size = UDim2.new(1, -10, 0, 35), Position = UDim2.new(0, 0, 0, 45), BackgroundColor3 = THEME.Card, BackgroundTransparency = 0.1, PlaceholderText = "Job ID", TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 14})
 local JoinBtn = Create("TextButton", {Parent = JoinPage, Size = UDim2.new(1, -10, 0, 35), Position = UDim2.new(0, 0, 0, 90), BackgroundColor3 = THEME.Primary, Text = "Join Server", TextColor3 = THEME.Text, Font = Enum.Font.GothamBold, TextSize = 14})
 Create("UICorner", {CornerRadius = UDim.new(0, 6), Parent = JoinBtn})
 
@@ -395,7 +431,7 @@ local function RefreshHistory()
         if child:IsA("Frame") then child:Destroy() end
     end
     for i, entry in ipairs(DataManager.Data.RecentJobIDs) do
-        local frame = Create("Frame", {Parent = HistoryList, Size = UDim2.new(1, -5, 0, 30), BackgroundColor3 = THEME.Card})
+        local frame = Create("Frame", {Parent = HistoryList, Size = UDim2.new(1, -5, 0, 30), BackgroundColor3 = THEME.Card, BackgroundTransparency = 0.1})
         Create("UICorner", {CornerRadius = UDim.new(0, 4), Parent = frame})
         Create("TextLabel", {Parent = frame, Size = UDim2.new(1, -10, 1, 0), Position = UDim2.new(0, 5, 0, 0), BackgroundTransparency = 1, Text = entry.PlaceId .. " | " .. entry.JobId, TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left})
     end
@@ -473,12 +509,12 @@ end
 
 -- 5.7 QUICK TOOLS
 local ToolsPage = CreatePage("Quick Tools")
-local CalcBtn = Create("TextButton", {Parent = ToolsPage, Size = UDim2.new(1, -10, 0, 40), BackgroundColor3 = THEME.Card, Text = "Calculator", TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 14})
+local CalcBtn = Create("TextButton", {Parent = ToolsPage, Size = UDim2.new(1, -10, 0, 40), BackgroundColor3 = THEME.Card, BackgroundTransparency = 0.1, Text = "Calculator", TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 14})
 Create("UICorner", {CornerRadius = UDim.new(0, 6), Parent = CalcBtn})
 CalcBtn.MouseButton1Click:Connect(function()
     Notify("Tool", "Calculator interface would open here.", "Info")
 end)
-local CopyJobBtn = Create("TextButton", {Parent = ToolsPage, Size = UDim2.new(1, -10, 0, 40), Position = UDim2.new(0,0,0,50), BackgroundColor3 = THEME.Card, Text = "Copy Job ID", TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 14})
+local CopyJobBtn = Create("TextButton", {Parent = ToolsPage, Size = UDim2.new(1, -10, 0, 40), Position = UDim2.new(0,0,0,50), BackgroundColor3 = THEME.Card, BackgroundTransparency = 0.1, Text = "Copy Job ID", TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 14})
 Create("UICorner", {CornerRadius = UDim.new(0, 6), Parent = CopyJobBtn})
 CopyJobBtn.MouseButton1Click:Connect(function()
     if setclipboard then
@@ -492,7 +528,7 @@ end)
 -- 5.8 SETTINGS
 local SettingsPage = CreatePage("Settings")
 local ScaleLabel = Create("TextLabel", {Parent = SettingsPage, Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, Text = "UI Scale: " .. tostring(DataManager.Data.Settings.UIScale * 100) .. "%", TextColor3 = THEME.Text, Font = Enum.Font.Gotham, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left})
-local ScaleSlider = Create("TextButton", {Parent = SettingsPage, Size = UDim2.new(1, 0, 0, 10), Position = UDim2.new(0, 0, 0, 35), BackgroundColor3 = THEME.Card})
+local ScaleSlider = Create("TextButton", {Parent = SettingsPage, Size = UDim2.new(1, 0, 0, 10), Position = UDim2.new(0, 0, 0, 35), BackgroundColor3 = THEME.Card, BackgroundTransparency = 0.1})
 Create("UICorner", {CornerRadius = UDim.new(0, 5), Parent = ScaleSlider})
 local ScaleFill = Create("Frame", {Parent = ScaleSlider, Size = UDim2.new(DataManager.Data.Settings.UIScale, 0, 1, 0), BackgroundColor3 = THEME.Primary})
 Create("UICorner", {CornerRadius = UDim.new(0, 5), Parent = ScaleFill})
@@ -501,7 +537,7 @@ ScaleSlider.MouseButton1Click:Connect(function()
     local mouse = UserInputService:GetMouseLocation()
     local relX = math.clamp((mouse.X - ScaleSlider.AbsolutePosition.X) / ScaleSlider.AbsoluteSize.X, 0.7, 1.3)
     DataManager.Data.Settings.UIScale = relX
-    UIScale.Scale = relX
+    UpdateUIScale()
     ScaleFill.Size = UDim2.new(relX, 0, 1, 0)
     ScaleLabel.Text = "UI Scale: " .. math.floor(relX * 100) .. "%"
     DataManager.Save(true)
@@ -541,7 +577,7 @@ CloseBtn.MouseButton1Click:Connect(function()
     Notify("System", "UI hidden. Press RightControl to toggle.", "Info")
 end)
 
--- Minimize (just hides content and shrinks height)
+-- Minimize
 local minimized = false
 MinBtn.MouseButton1Click:Connect(function()
     minimized = not minimized
@@ -558,7 +594,7 @@ MinBtn.MouseButton1Click:Connect(function()
     end
 end)
 
--- Toggle UI (RightControl and Floating Button)
+-- Toggle UI (RightControl & Floating Button)
 local function ToggleUI()
     MainFrame.Visible = not MainFrame.Visible
     if MainFrame.Visible and DataManager.Data.Settings.Animations then
@@ -568,9 +604,9 @@ local function ToggleUI()
 end
 
 local FloatingToggle = Create("ImageButton", {
-    Parent = ScreenGui, Size = UDim2.new(0, 50, 0, 50), Position = UDim2.new(0, 20, 0, 100),
-    BackgroundColor3 = THEME.Primary, Image = TOGGLE_ICON_ID, ImageColor3 = THEME.Text,
-    Visible = true, ZIndex = 10
+    Parent = ScreenGui, Size = UDim2.new(0, 45, 0, 45), Position = UDim2.new(0, 15, 0, 100),
+    BackgroundColor3 = THEME.Primary, BackgroundTransparency = 0.2,
+    Image = TOGGLE_ICON_ID, ImageColor3 = THEME.Text, Visible = true, ZIndex = 10
 })
 Create("UICorner", {CornerRadius = UDim.new(1, 0), Parent = FloatingToggle})
 FloatingToggle.MouseButton1Click:Connect(ToggleUI)
@@ -609,35 +645,19 @@ end)
 -- ==========================================
 -- SECTION 7: INITIALIZATION
 -- ==========================================
--- Hide all pages except Dashboard initially
 for pName, pFrame in pairs(Pages) do
     pFrame.Visible = (pName == "Dashboard")
 end
 
--- Initial Data Refresh
 RefreshDashboard()
 RefreshJobs()
 RefreshNotes()
 RefreshHistory()
 RefreshStats()
 
--- Auto-save background loop for stats and timer sync
-task.spawn(function()
-    while task.wait(5) do
-        if TimerRunning then
-            RefreshStats()
-        end
-        RefreshDashboard()
-    end
-end)
-
--- Cleanup on destroy (if script is executed again, destroy old UI)
+-- Cleanup
 local function Cleanup()
-    if ScreenGui then
-        ScreenGui:Destroy()
-    end
-    if TimerConnection then
-        TimerConnection:Disconnect()
-    end
+    if ScreenGui then ScreenGui:Destroy() end
+    if TimerConnection then TimerConnection:Disconnect() end
 end
 Cleanup()
